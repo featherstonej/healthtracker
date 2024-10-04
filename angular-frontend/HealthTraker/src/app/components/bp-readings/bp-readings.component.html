@@ -1,0 +1,88 @@
+<!--
+    We use Bootstrap and Angular Materials here to make development easier.
+-->
+<div class="container justify-content-between ml-5 mr-5">
+    <div class="row">
+        <div class="col-lg-7">
+            <div class="content">
+                <h2>Blood Pressure Readings</h2>
+                <!-- 
+                    With the Material table, we use databinding to populate
+                    each of the rows
+                -->
+                <table mat-table [dataSource]="datasource" class="justify-content-center table-striped" matSort
+                    matSortDisableClear matSortActive="readingDate" matSortDirection="desc">
+                    <!-- 
+                        We set each column up inside it's own
+                         container
+                    -->
+                    <ng-container matColumnDef="readingDate">
+                        <th mat-header-cell *matHeaderCellDef mat-sort-header>Reading Date</th>
+                        <td mat-cell *matCellDef="let element">{{element.readingDate}}</td>
+                    </ng-container>
+                    <ng-container matColumnDef="systolic">
+                        <th mat-header-cell *matHeaderCellDef mat-sort-header>Systolic</th>
+                        <td mat-cell *matCellDef="let element">{{element.systolic}}</td>
+                    </ng-container>
+                    <ng-container matColumnDef="diastolic">
+                        <th mat-header-cell *matHeaderCellDef mat-sort-header>Diastolic</th>
+                        <td mat-cell *matCellDef="let element">{{element.diastolic}}</td>
+                    </ng-container>
+                    <ng-container matColumnDef="heartRate">
+                        <th mat-header-cell *matHeaderCellDef mat-sort-header>Heart Rate</th>
+                        <td mat-cell *matCellDef="let element">{{element.heartRate}}</td>
+                    </ng-container>
+                    <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
+                    <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+                </table>
+                <!-- 
+                    This is our loading spinner.
+                    We enclose it in a mat-card container.
+                    The *ngIf uses a parameter in the ts file
+                    called isLoading to determine when the data 
+                    has been loaded. The spinner will only be 
+                    visible while isLoading is true.
+                    In the ts file, we set isLoading to false after all 
+                    data has been processed from the database.
+                -->
+                <mat-card class="unicorn-dark-theme" *ngIf="isLoading"
+                    style="display: flex; justify-content: center; align-items: center">
+                    <mat-progress-spinner color="warn" mode="indeterminate">
+                    </mat-progress-spinner>
+                </mat-card>
+                <!--
+                    The mat-paginator will automatically setup
+                    pagination for our table.
+                -->
+                <mat-paginator id="paginator" [length]="100" [pageSize]="5" [pageSizeOptions]="[1, 3, 5, 10, 25, 50]">
+                </mat-paginator>
+            </div>
+            <!--
+                The following buttons utilize Angular routing to 
+                send the user to a different component.
+            -->
+            <button type="button" class="btn btn-secondary" routerLink="/profile">Back</button>
+            <button type="botton" class="btn btn-primary" routerLink="/newBP">New Reading</button>
+        </div>
+        <!-- 
+            This is where we set chart parameters.
+        -->
+        <div class="col-lg-5">
+            <h2>Monthly Averages</h2>
+            <mat-card>
+                <div style="display: block;">
+                    <canvas baseChart width="400" height="400" 
+                        [datasets]="lineChartData" 
+                        [labels]="lineChartLabels"
+                        [options]="lineChartOptions" 
+                        [colors]="lineChartColors" 
+                        [legend]="lineChartLegend"
+                        [chartType]="lineChartType" 
+                        [plugins]="lineChartPlugins" 
+                        (chartHover)="chartHovered($event)"
+                        (chartClick)="chartClicked($event)"></canvas>
+                </div>
+            </mat-card>
+        </div>
+    </div>
+</div>

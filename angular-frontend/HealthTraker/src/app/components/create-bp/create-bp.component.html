@@ -1,0 +1,41 @@
+<div class="container">
+    <div class="row">
+        <div class="col-lg-3">
+            <mat-card>
+                <h2>Blood Pressure Reading</h2>
+                <form>
+                    <!--
+                        Using the Material Forms for our create new reading
+                        Here we use databinding to pass what is entered in
+                        the fields, back to the ts file.
+                    -->
+                    <mat-form-field appearance="fill">
+                        <mat-label>Reading Date: </mat-label>
+                        <input matInput name="readingDate" [matDatepicker]="picker" [(ngModel)]="reading.readingDate">
+                        <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
+                        <mat-datepicker #picker></mat-datepicker>
+                    </mat-form-field>
+                    <mat-form-field appearance="fill">
+                        <mat-label>Systolic</mat-label>
+                        <input matInput type="number" min="0" [(ngModel)]="reading.systolic" name="systolic">
+                    </mat-form-field>
+                    <mat-form-field appearance="fill">
+                        <mat-label>Diastolic</mat-label>
+                        <input matInput type="number" min="0" [(ngModel)]="reading.diastolic" name="diastolic">
+                    </mat-form-field>
+                    <mat-form-field appearance="fill">
+                        <mat-label>Heart Rate</mat-label>
+                        <input matInput type="number" min="0" [(ngModel)]="reading.heartRate" name="heartRate">
+                    </mat-form-field><br>
+                    <!--
+                        The submit button calls the saveReading() method.
+                        The back button uses Angular routing to take the user back to
+                        thier bp readings page.
+                    -->
+                    <button type="submit" (click)="saveReading()" class="btn btn-primary" matButton>Save</button>
+                    <button type="button" routerLink="/bp" class="btn btn-secondary">Cancel</button>
+                </form>
+            </mat-card>
+        </div>
+    </div>
+</div>

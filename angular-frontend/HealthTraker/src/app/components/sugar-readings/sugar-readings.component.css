@@ -1,0 +1,86 @@
+/* 
+  Here we just set some css for our component.
+  Setting values here will only apply to this
+  component. If you want to apply style to the 
+  whole application, you will need to make 
+  changes to the global css file.
+*/
+
+.container {
+    margin: 1em;
+    padding: 2em;
+}
+.content {
+  width: 45em;
+}
+table {
+    width: 100%;
+    table-layout: flex;
+  }
+
+   .mat-column-readingDate {
+    /*word-wrap: break-word !important;
+    white-space: unset !important;*/
+    flex: 0 0 30% !important;
+    width: 25% !important;
+    text-align: center;
+  }
+
+  .mat-column-glucoseReading {
+    word-wrap: break-word !important;
+    white-space: unset !important;
+    flex: 0 0 20% !important; 
+    width: 15% !important;
+    text-align: center;
+  }
+
+  .mat-column-beforeMeal {
+    /* word-wrap: break-word !important; */
+    white-space: unset !important;
+    flex: 0 0 35% !important;
+    width: 15% !important;
+    text-align: center;
+  }
+
+  .mat-column-tooMuchFood {
+    /* word-wrap: break-word !important; */
+    /* white-space: unset !important; */
+    flex: 0 0 25% !important;
+    width: 25% !important;
+    text-align: center;
+  }
+  .mat-column-notEnoughFood {
+    /* word-wrap: break-word !important; */
+    /* white-space: unset !important; */
+    flex: 0 0 25% !important;
+    width: 25% !important;
+    text-align: center;
+  }
+  th, td {
+    overflow: hidden;
+    /* width: 200px; */
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+  }
+
+  th {
+    background-color: #1B264F;
+    /* background-color: #B338DD; */
+    color: #F5F3F5;
+    /* color: #380b10; */
+    font-size: 18px;
+  }
+  
+  td {
+    font-size: 14px;
+  }
+
+  th.mat-sort-header-sorted {
+    color: black;
+  }
+
+  /* .mat-form-field {
+    font-size: 12px;
+    width: 30%;
+  } */

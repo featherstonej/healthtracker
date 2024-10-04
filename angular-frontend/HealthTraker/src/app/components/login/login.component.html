@@ -1,0 +1,41 @@
+<div class="container">
+    <div class="row" layout-align="center center">
+        <div class="col-lg-3">
+            <mat-card>
+                <h2>Login Screen</h2>
+                <form>
+                    <!--
+                        Using the Material Forms for our create new reading
+                        Here we use databinding to pass what is entered in
+                        the fields, back to the ts file.
+                    -->
+                    <mat-form-field>
+                        <mat-label mat-label for="email">Email: </mat-label>
+                        <input matInput type="email" [(ngModel)]="user.email" name="email" autocomplete="username">
+                    </mat-form-field>
+
+                    <mat-form-field>
+                        <mat-label mat-label for="userPassword">Password: </mat-label>
+                        <!--
+                            Use an input type of password to hide the password
+                        -->
+                        <input matInput type="password" [(ngModel)]="user.userPassword" name="userPassword"
+                            autocomplete="current-password">
+                    </mat-form-field>
+                    <!--
+                        The Login button calls the login() method.
+                    -->
+                    <div class="form-group">
+                        <button routerLink="/profile" class="btn btn-primary"
+                            type="button" (click)="login()">Login</button>
+                    </div>
+                </form>
+                <!--
+                    Use Angular routing with a link to route new users to the 
+                    registration page.
+                -->
+                <h4>If you do not have an account create one <a routerLink="/register">here</a>.</h4>
+            </mat-card>
+        </div>
+    </div>
+</div>

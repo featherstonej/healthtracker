@@ -1,0 +1,26 @@
+server:
+  port: 9002
+  ssl:
+    enabled: true
+    key-store-type: PKCS12
+    key-store: classpath:keystore/healthtrakerback.p12
+    key-store-password: P@ssw0rd
+    key-alias: healthtrakerback
+
+#security:
+#  require-ssl: true
+spring:
+  datasource:
+    url: "jdbc:postgresql://localhost:5432/healthtrakerdb"
+    username: "thedoc"
+    password: $2gvaeKGFcK&#iyH
+    driver-class-name: "org.postgresql.Driver"
+  jpa:
+    properties:
+      temp:
+        use_jdbc_metadata_defaults: false
+    database-platform: "org.hibernate.dialect.PostgreSQLDialect"
+    show-sql: false
+    hibernate:
+      ddl-auto: update
+      

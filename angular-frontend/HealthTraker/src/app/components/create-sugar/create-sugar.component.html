@@ -1,0 +1,54 @@
+<div class="container">
+    <div class="row">
+        <div class="col-lg-3">
+            <mat-card>
+                <h2>Blood Sugar Reading</h2>
+                <form>
+                    <!--
+                        Using the Material Forms for our create new reading
+                        Here we use databinding to pass what is entered in
+                        the fields, back to the ts file.
+                    -->
+                    <mat-form-field appearance="fill">
+                        <mat-label>Reading Date: </mat-label>
+                        <input matInput name="readingDate" [matDatepicker]="picker" [(ngModel)]="reading.readingDate">
+                        <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
+                        <mat-datepicker #picker></mat-datepicker>
+                    </mat-form-field>
+                    <mat-form-field appearance="fill">
+                        <mat-label>Glucose Reading</mat-label>
+                        <input matInput type="number" min="0" [(ngModel)]="reading.glucoseReading" name="glucoseReading">
+                    </mat-form-field>
+                    <mat-form-field>
+                        <mat-label mat-label for="beforeMeal">Before Meal</mat-label>
+                        <mat-select name="beforeMeal" [(ngModel)]="reading.beforeMeal">
+                            <mat-option value="true">Yes</mat-option>
+                            <mat-option value="false">No</mat-option>
+                          </mat-select>
+                    </mat-form-field>
+                    <mat-form-field>
+                        <mat-label mat-label for="tooMuchFood">Too Much Food</mat-label>
+                        <mat-select name="tooMuchFood" [(ngModel)]="reading.tooMuchFood">
+                            <mat-option value="true">Yes</mat-option>
+                            <mat-option value="false">No</mat-option>
+                          </mat-select>
+                    </mat-form-field>
+                    <mat-form-field>
+                        <mat-label mat-label for="notEnoughFood">Not Enough Food</mat-label>
+                        <mat-select name="notEnoughFood" [(ngModel)]="reading.notEnoughFood">
+                            <mat-option value="true">Yes</mat-option>
+                            <mat-option value="false">No</mat-option>
+                          </mat-select>
+                    </mat-form-field><br>
+                    <!--
+                        The submit button calls the saveReading() method.
+                        The back button uses Angular routing to take the user back to
+                        thier sugar readings page.
+                    -->
+                    <button type="submit" (click)="saveReading()" class="btn btn-primary" matButton>Save</button>
+                    <button type="button" routerLink="/sugar" class="btn btn-secondary">Cancel</button>
+                </form>
+            </mat-card>
+        </div>
+    </div>
+</div>
