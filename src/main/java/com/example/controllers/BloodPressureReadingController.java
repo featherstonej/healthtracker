@@ -3,6 +3,7 @@ package com.example.controllers;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,10 +32,30 @@ public class BloodPressureReadingController {
 	public @ResponseBody Map<String, List<Integer>> getAverageReadings(@RequestBody User user) {
 		return bServ.getAverageReadings(user);
 	}
+
+	@PostMapping("/getAvgBPByYear")
+	public @ResponseBody Map<String, List<Integer>> getAverageReadings(@RequestBody ObjectNode jsonNodes) {
+		User user = new User();
+		user.setUserId(jsonNodes.get("user").get("userId").intValue());
+		user.setFirstName(jsonNodes.get("user").get("firstName").toString());
+		user.setLastName(jsonNodes.get("user").get("lastName").toString());
+		int year = jsonNodes.get("year").intValue();
+		return bServ.getAverageReadings(user, year);
+	}
 	
 	@PostMapping("/getBPByUser")
 	public @ResponseBody List<BloodPressureReading> getReadingsByUser(@RequestBody User user) {
 		return bServ.getBloodPressureReadingsByUser(user);
+	}
+
+	@PostMapping("/getBPByUserYear")
+	public @ResponseBody List<BloodPressureReading> getReadingsByUserYear(@RequestBody ObjectNode jsonNodes) {
+		User user = new User();
+		user.setUserId(jsonNodes.get("user").get("userId").intValue());
+		user.setFirstName(jsonNodes.get("user").get("firstName").toString());
+		user.setLastName(jsonNodes.get("user").get("lastName").toString());
+		int year = jsonNodes.get("year").intValue();
+		return bServ.getBloodPressureReadingsByUserYear(user, year);
 	}
 	
 	@PostMapping("/createBP")

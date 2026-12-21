@@ -123,5 +123,8 @@
       }
     }
   },
-  "defaultProject": "HealthTraker"
+  "defaultProject": "HealthTraker",
+  "cli": {
+    "analytics": false
+  }
 }

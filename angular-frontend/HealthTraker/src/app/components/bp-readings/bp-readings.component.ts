@@ -23,6 +23,7 @@ export class BpReadingsComponent implements OnInit {
   systolicAry: number[] = [];
   diastolicAry: number[] = [];
   heartRateAry: number[] = [];
+  year: number = new Date().getFullYear();
 
   // Setup Chart variables
   public chartType: string = 'line';
@@ -80,7 +81,7 @@ export class BpReadingsComponent implements OnInit {
     }
     setTimeout( myFunc => {
     // Get data for the table
-    this.bpServ.getBPByUser(JSON.parse(sessionStorage.getItem('user'))).subscribe(
+    this.bpServ.getBPByUserYear(JSON.parse(sessionStorage.getItem('user')), this.year).subscribe(
       res => {
         this.readings = res;
         this.datasource.data = this.readings;
@@ -92,7 +93,7 @@ export class BpReadingsComponent implements OnInit {
       }
     );
     // Get the average readings from the database
-    this.bpServ.getAvgBPByUser(JSON.parse(sessionStorage.getItem('user'))).subscribe(
+    this.bpServ.getAvgBPByUserByYear(JSON.parse(sessionStorage.getItem('user')), this.year).subscribe(
       res => {
         // Seperate each piece of data into seperate datasets
         res.dia.forEach(element => {

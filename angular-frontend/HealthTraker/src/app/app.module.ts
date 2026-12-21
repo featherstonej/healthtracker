@@ -64,7 +64,7 @@ import { AvgSugarChartComponent } from './components/avg-sugar-chart/avg-sugar-c
     MatPaginatorModule,
     MatDatepickerModule,
     MatNativeDateModule,
-    ChartsModule,
+    BaseChartDirective,
   ],
   providers: [],
   bootstrap: [AppComponent]

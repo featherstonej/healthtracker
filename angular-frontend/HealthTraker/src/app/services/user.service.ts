@@ -6,7 +6,10 @@ import { User } from '../models/user';
 
 // Headers for the requests
 const httpOptions = {
-  headers: new HttpHeaders({ 'Content-Type': 'application/json',
+  dataType: "json",
+  headers: new HttpHeaders({ 
+    'Content-Type': 'application/json; charset=UTF-8',
+    'Accept' : 'application/json',
   // Add our Basic ssl Authorization username and password from the backend SSL setup
   Authorization: 'Basic ' + btoa('admin:rHk#Uov3L^KL0get')})
 };

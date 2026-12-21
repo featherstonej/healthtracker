@@ -38,12 +38,17 @@ export class LoginComponent implements OnInit {
     this.user.userPassword = md.digest().toHex();
     this.uServ.getByEmail(this.user).subscribe(
       res => {
-        this.user = res;
-        if(this.user.userPassword === res.userPassword) {
-          sessionStorage.setItem('user', JSON.stringify(res));
+        if (res == null) {
+          console.log('error res is null');
         } else {
-          // TO DO: Send to failed login page.
+          this.user = res;
+          if(this.user.userPassword === res.userPassword) {
+            sessionStorage.setItem('user', JSON.stringify(res));
+          } else {
+            // TO DO: Send to failed login page.
+          }
         }
+        
       },
       error => {
         console.log('error: ', error);

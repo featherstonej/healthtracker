@@ -1,22 +1,27 @@
 package com.example;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configuration.WebSecurityConfigurerAdapter;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
-public class SecurityConfig extends WebSecurityConfigurerAdapter {
+public class SecurityConfig  {
 	
-	@Override
-    protected void configure(HttpSecurity http) throws Exception 
+	@Bean
+    protected SecurityFilterChain filterChain(HttpSecurity httpSecurity) throws Exception
     {
-        http
-         .csrf().disable()
-         .authorizeRequests().anyRequest().authenticated()
-         .and()
-         .httpBasic();
+        return httpSecurity
+         .csrf(csrf -> csrf.disable())
+         .authorizeRequests(auth -> auth
+                 .requestMatchers("/login").permitAll()
+                .anyRequest().authenticated())
+        .httpBasic(Customizer.withDefaults())
+        .build();
     }
 	
 	@Autowired
