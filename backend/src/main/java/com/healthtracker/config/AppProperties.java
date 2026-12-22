@@ -10,6 +10,9 @@ public class AppProperties {
     private Jwt jwt = new Jwt();
     private Cookie cookie = new Cookie();
     private Cors cors = new Cors();
+    private String baseUrl = "http://localhost:8080";
+    private Mail mail = new Mail();
+    private PasswordReset passwordReset = new PasswordReset();
 
     public Jwt getJwt() {
         return jwt;
@@ -33,6 +36,30 @@ public class AppProperties {
 
     public void setCors(Cors cors) {
         this.cors = cors;
+    }
+
+    public String getBaseUrl() {
+        return baseUrl;
+    }
+
+    public void setBaseUrl(String baseUrl) {
+        this.baseUrl = baseUrl;
+    }
+
+    public Mail getMail() {
+        return mail;
+    }
+
+    public void setMail(Mail mail) {
+        this.mail = mail;
+    }
+
+    public PasswordReset getPasswordReset() {
+        return passwordReset;
+    }
+
+    public void setPasswordReset(PasswordReset passwordReset) {
+        this.passwordReset = passwordReset;
     }
 
     public static class Jwt {
@@ -86,6 +113,48 @@ public class AppProperties {
 
         public void setAllowedOrigins(List<String> allowedOrigins) {
             this.allowedOrigins = allowedOrigins;
+        }
+    }
+
+    public static class Mail {
+        private String from = "noreply@healthtracker.local";
+
+        public String getFrom() {
+            return from;
+        }
+
+        public void setFrom(String from) {
+            this.from = from;
+        }
+    }
+
+    public static class PasswordReset {
+        private int expirationMinutes = 30;
+        private int maxRequestsPerWindow = 3;
+        private int rateLimitWindowMinutes = 15;
+
+        public int getExpirationMinutes() {
+            return expirationMinutes;
+        }
+
+        public void setExpirationMinutes(int expirationMinutes) {
+            this.expirationMinutes = expirationMinutes;
+        }
+
+        public int getMaxRequestsPerWindow() {
+            return maxRequestsPerWindow;
+        }
+
+        public void setMaxRequestsPerWindow(int maxRequestsPerWindow) {
+            this.maxRequestsPerWindow = maxRequestsPerWindow;
+        }
+
+        public int getRateLimitWindowMinutes() {
+            return rateLimitWindowMinutes;
+        }
+
+        public void setRateLimitWindowMinutes(int rateLimitWindowMinutes) {
+            this.rateLimitWindowMinutes = rateLimitWindowMinutes;
         }
     }
 }

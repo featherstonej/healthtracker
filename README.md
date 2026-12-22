@@ -150,7 +150,18 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 > **Never run `docker compose down -v` in production** — the `-v` flag deletes the `pgdata` database volume.
 
-### 6. Automated Nightly PostgreSQL Backups
+### 6. Configuring Password Reset Emails (Optional SMTP)
+Password reset links are generated automatically using `https://${DOMAIN}` in production. To deliver reset links by email, add SMTP settings (port `587` or `465` — DigitalOcean blocks port `25`) to your `.env` file and restart the backend:
+```env
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=your-smtp-username
+MAIL_PASSWORD=your-smtp-password
+MAIL_FROM=noreply@yourdomain.com
+```
+If `MAIL_HOST` is left blank, reset links are safely written to the backend container logs (`docker compose logs backend`) instead of sending email.
+
+### 7. Automated Nightly PostgreSQL Backups
 Add a daily cron job (`crontab -e`) as your `deploy` user (keeping 14 days of compressed dumps):
 ```bash
 mkdir -p ~/backups

@@ -10,6 +10,8 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+  mail:
+    host: ""
 
 app:
   jwt:
@@ -20,3 +22,6 @@ app:
     secure: false
   cors:
     allowed-origins: http://localhost:5173,http://localhost:3000,http://localhost
+  base-url: http://localhost:5173
+  mail:
+    from: test@healthtracker.local

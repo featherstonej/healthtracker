@@ -10,6 +10,7 @@ This document tracks planned features, administrative tooling, and performance i
 - Light / dark theme support (`System`, `Light`, `Dark`)
 - Blood Pressure & Blood Sugar CRUD, monthly & continuous multi-year trend charts
 - CSV Export & interactive CSV Import with column mapping, auto-detection, preview validation, and duplicate skipping
+- Self-service Password Reset (single-use SHA-256 hashed tokens, 30-minute expiry, per-user rate limiting, configurable SMTP + log fallback)
 
 ---
 
@@ -24,15 +25,7 @@ A clean, shareable clinical summary designed to print or save as a PDF before ap
 
 ---
 
-### 2. Password Reset
-Secure recovery for forgotten passwords without exposing account existence.
-- **Self-Service Reset Flow:** "Forgot Password" link on `/login` that generates a short-lived (e.g., 30-minute), cryptographically random, single-use reset token (stored hashed in PostgreSQL).
-- **Configurable Email (SMTP):** Environment-driven SMTP settings (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `APP_BASE_URL`) supporting providers like Resend, Postmark, Mailgun, or Gmail App Passwords.
-- **Security Safeguards:** Generic confirmation messaging (prevents email enumeration), rate limiting on reset requests, and automatic invalidation of existing tokens once used.
-
----
-
-### 3. Admin Tooling & Account Governance
+### 2. Admin Tooling & Account Governance
 Lightweight administrative capabilities tailored for a self-hosted personal or family deployment.
 - **Role Support (`USER` / `ADMIN`):** Add a `role` column via Flyway migration and support designating an admin account cleanly via environment variable or first-user bootstrap.
 - **Registration Controls:**
@@ -46,7 +39,7 @@ Lightweight administrative capabilities tailored for a self-hosted personal or f
 
 ---
 
-### 4. Expanded Health Tracking (Medication, Weight, Height & Exercise)
+### 3. Expanded Health Tracking (Medication, Weight, Height & Exercise)
 Broaden HealthTracker beyond vitals to give richer context around blood pressure and blood sugar trends.
 - **Height & Weight Tracking (with BMI):**
   - **Height on Profile:** Add height to user profile settings with Imperial (`ft/in`) and Metric (`cm`) unit preferences.
@@ -61,7 +54,7 @@ Broaden HealthTracker beyond vitals to give richer context around blood pressure
 
 ---
 
-### 5. Performance, CI & Operational Polish
+### 4. Performance, CI & Operational Polish
 - **Frontend Code-Splitting:** Lazy-load page routes and heavy Recharts chart views using `React.lazy` + `Suspense` (and manual chunking in Vite) to cut the initial JS bundle size (~768 kB today) and speed up first load on mobile.
 - **Automated CI (GitHub Actions):** Run `./mvnw clean test` and `npm run lint && npm run build` automatically on every push and pull request.
 - **Production Operations (Droplet):** Verify nightly `pg_dump` backups, DigitalOcean Cloud Firewall rules, and Ubuntu `unattended-upgrades`.

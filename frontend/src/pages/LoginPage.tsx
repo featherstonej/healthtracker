@@ -1,4 +1,4 @@
-import { Activity, Lock, Mail } from 'lucide-react';
+import { Activity, CheckCircle2, Lock, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -8,6 +8,7 @@ import { getErrorMessage } from '../lib/api';
 
 interface LocationState {
   from?: { pathname?: string };
+  resetSuccessMessage?: string;
 }
 
 export function LoginPage() {
@@ -21,10 +22,14 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resetSuccessMessage, setResetSuccessMessage] = useState<string | null>(
+    state?.resetSuccessMessage ?? null,
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setResetSuccessMessage(null);
 
     if (!email.trim() || !password) {
       setError('Please enter both your email address and password.');
@@ -62,6 +67,20 @@ export function LoginPage() {
 
         <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+            {resetSuccessMessage && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/50 dark:text-emerald-200"
+              >
+                <CheckCircle2
+                  className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+                <span>{resetSuccessMessage}</span>
+              </div>
+            )}
+
             <ErrorBanner message={error} />
 
             <div>
@@ -90,12 +109,20 @@ export function LoginPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="login-password"
-                className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-              >
-                Password
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="login-password"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Password
+                </label>
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline dark:text-teal-400 dark:hover:text-teal-300"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative mt-1.5">
                 <Lock
                   className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
