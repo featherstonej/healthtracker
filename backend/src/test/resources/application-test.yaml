@@ -1,0 +1,22 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:healthtracker;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+app:
+  jwt:
+    secret: test-only-super-secret-jwt-key-with-at-least-32-characters-256-bits
+    expiration-ms: 604800000
+  cookie:
+    name: ht_token
+    secure: false
+  cors:
+    allowed-origins: http://localhost:5173,http://localhost:3000,http://localhost
