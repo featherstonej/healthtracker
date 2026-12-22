@@ -1,5 +1,7 @@
 package com.healthtracker.controller;
 
+import com.healthtracker.dto.BulkImportResponse;
+import com.healthtracker.dto.GlucoseBulkImportRequest;
 import com.healthtracker.dto.GlucoseMonthlyAverageResponse;
 import com.healthtracker.dto.GlucoseReadingRequest;
 import com.healthtracker.dto.GlucoseReadingResponse;
@@ -58,6 +60,14 @@ public class GlucoseReadingController {
     ) {
         GlucoseReadingResponse created = readingService.create(principal.userId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @PostMapping("/import")
+    public ResponseEntity<BulkImportResponse> bulkImport(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody GlucoseBulkImportRequest request
+    ) {
+        return ResponseEntity.ok(readingService.bulkImport(principal.userId(), request));
     }
 
     @PutMapping("/{id}")

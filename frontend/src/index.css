@@ -33,6 +33,14 @@
     overflow: visible;
   }
 
+  dialog.ht-dialog[data-size="lg"] {
+    max-width: min(94vw, 44rem);
+  }
+
+  dialog.ht-dialog[data-size="xl"] {
+    max-width: min(94vw, 56rem);
+  }
+
   dialog.ht-dialog::backdrop {
     background: rgb(15 23 42 / 0.55);
     backdrop-filter: blur(4px);

@@ -1,8 +1,10 @@
 package com.healthtracker.controller;
 
+import com.healthtracker.dto.BloodPressureBulkImportRequest;
 import com.healthtracker.dto.BloodPressureMonthlyAverageResponse;
 import com.healthtracker.dto.BloodPressureReadingRequest;
 import com.healthtracker.dto.BloodPressureReadingResponse;
+import com.healthtracker.dto.BulkImportResponse;
 import com.healthtracker.security.AuthenticatedUser;
 import com.healthtracker.service.BloodPressureReadingService;
 import jakarta.validation.Valid;
@@ -58,6 +60,14 @@ public class BloodPressureReadingController {
     ) {
         BloodPressureReadingResponse created = readingService.create(principal.userId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @PostMapping("/import")
+    public ResponseEntity<BulkImportResponse> bulkImport(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @Valid @RequestBody BloodPressureBulkImportRequest request
+    ) {
+        return ResponseEntity.ok(readingService.bulkImport(principal.userId(), request));
     }
 
     @PutMapping("/{id}")

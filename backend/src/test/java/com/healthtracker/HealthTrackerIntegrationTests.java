@@ -14,6 +14,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -350,5 +353,229 @@ class HealthTrackerIntegrationTests {
 
         mockMvc.perform(delete("/api/glucose-readings/" + readingId).cookie(userA))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void bpReadingsBulkImportHandlesValidDuplicatesInvalidIsolationAndEmptyList() throws Exception {
+        Cookie userA = registerUser("bp-import-a@example.com", "Password123!");
+        Cookie userB = registerUser("bp-import-b@example.com", "Password123!");
+
+        // Unauthenticated returns 401
+        mockMvc.perform(post("/api/bp-readings/import")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "readings", List.of(Map.of(
+                                        "readingAt", "2026-04-01T08:00:00",
+                                        "systolic", 120,
+                                        "diastolic", 80,
+                                        "heartRate", 70
+                                ))
+                        ))))
+                .andExpect(status().isUnauthorized());
+
+        // Empty readings list returns 400 Bad Request
+        mockMvc.perform(post("/api/bp-readings/import")
+                        .cookie(userA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("readings", List.of()))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.readings").exists());
+
+        // Seed an existing BP reading in DB for userA
+        mockMvc.perform(post("/api/bp-readings")
+                        .cookie(userA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "readingAt", "2026-04-01T08:00:00",
+                                "systolic", 120,
+                                "diastolic", 80,
+                                "heartRate", 70,
+                                "notes", "Existing"
+                        ))))
+                .andExpect(status().isCreated());
+
+        // Build batch with:
+        // row 0: valid new reading
+        // row 1: duplicate of existing DB reading (even with different notes, key matches)
+        // row 2: duplicate of row 0 within the same batch
+        // row 3: invalid (out-of-range systolic)
+        // row 4: invalid (missing readingAt)
+        // row 5: null row
+        // row 6: valid new reading
+        List<Map<String, Object>> batch = new ArrayList<>();
+        batch.add(Map.of(
+                "readingAt", "2026-04-02T09:15:00",
+                "systolic", 125,
+                "diastolic", 82,
+                "heartRate", 72,
+                "notes", "  CSV Row 1  "
+        ));
+        batch.add(Map.of(
+                "readingAt", "2026-04-01T08:00:00",
+                "systolic", 120,
+                "diastolic", 80,
+                "heartRate", 70,
+                "notes", "Dup of DB"
+        ));
+        batch.add(Map.of(
+                "readingAt", "2026-04-02T09:15:00",
+                "systolic", 125,
+                "diastolic", 82,
+                "heartRate", 72,
+                "notes", "Dup within batch"
+        ));
+        batch.add(Map.of(
+                "readingAt", "2026-04-03T10:00:00",
+                "systolic", 350,
+                "diastolic", 80,
+                "heartRate", 70
+        ));
+        Map<String, Object> missingDateRow = new LinkedHashMap<>();
+        missingDateRow.put("readingAt", null);
+        missingDateRow.put("systolic", 118);
+        missingDateRow.put("diastolic", 78);
+        missingDateRow.put("heartRate", 68);
+        batch.add(missingDateRow);
+        batch.add(null);
+        batch.add(Map.of(
+                "readingAt", "2026-04-04T18:30:00",
+                "systolic", 118,
+                "diastolic", 76,
+                "heartRate", 66
+        ));
+
+        mockMvc.perform(post("/api/bp-readings/import")
+                        .cookie(userA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("readings", batch))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.importedCount").value(2))
+                .andExpect(jsonPath("$.duplicateCount").value(2))
+                .andExpect(jsonPath("$.invalidCount").value(3))
+                .andExpect(jsonPath("$.errors", hasSize(3)))
+                .andExpect(jsonPath("$.errors[0].rowIndex").value(3))
+                .andExpect(jsonPath("$.errors[1].rowIndex").value(4))
+                .andExpect(jsonPath("$.errors[2].rowIndex").value(5))
+                .andExpect(jsonPath("$.errors[2].message").value("Row is empty"));
+
+        // User A now has 3 readings total (1 seeded + 2 imported), sorted desc by readingAt
+        mockMvc.perform(get("/api/bp-readings").cookie(userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0].systolic").value(118))
+                .andExpect(jsonPath("$[1].systolic").value(125))
+                .andExpect(jsonPath("$[1].notes").value("CSV Row 1"))
+                .andExpect(jsonPath("$[2].systolic").value(120));
+
+        // User B does NOT see User A's imported readings
+        mockMvc.perform(get("/api/bp-readings").cookie(userB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void glucoseReadingsBulkImportHandlesValidDuplicatesInvalidIsolationAndEmptyList() throws Exception {
+        Cookie userA = registerUser("gluc-import-a@example.com", "Password123!");
+        Cookie userB = registerUser("gluc-import-b@example.com", "Password123!");
+
+        // Empty readings list returns 400 Bad Request
+        mockMvc.perform(post("/api/glucose-readings/import")
+                        .cookie(userA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("readings", List.of()))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.readings").exists());
+
+        // Seed an existing glucose reading in DB for userA
+        mockMvc.perform(post("/api/glucose-readings")
+                        .cookie(userA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "readingAt", "2026-05-01T07:30:00",
+                                "glucoseLevel", 95,
+                                "beforeMeal", true,
+                                "tooMuchFood", false,
+                                "notEnoughFood", false,
+                                "notes", "Existing"
+                        ))))
+                .andExpect(status().isCreated());
+
+        // Build batch with:
+        // row 0: valid new reading (null booleans default to false)
+        // row 1: duplicate of existing DB reading
+        // row 2: duplicate of row 0 within the same batch (explicit false booleans match defaulted false)
+        // row 3: invalid (out-of-range glucoseLevel)
+        // row 4: invalid (missing readingAt)
+        // row 5: valid new reading with meal flags
+        List<Map<String, Object>> batch = new ArrayList<>();
+        Map<String, Object> validNullBools = new LinkedHashMap<>();
+        validNullBools.put("readingAt", "2026-05-02T08:00:00");
+        validNullBools.put("glucoseLevel", 108);
+        validNullBools.put("beforeMeal", null);
+        validNullBools.put("tooMuchFood", null);
+        validNullBools.put("notEnoughFood", null);
+        validNullBools.put("notes", "  Morning check  ");
+        batch.add(validNullBools);
+
+        batch.add(Map.of(
+                "readingAt", "2026-05-01T07:30:00",
+                "glucoseLevel", 95,
+                "beforeMeal", true,
+                "tooMuchFood", false,
+                "notEnoughFood", false
+        ));
+        batch.add(Map.of(
+                "readingAt", "2026-05-02T08:00:00",
+                "glucoseLevel", 108,
+                "beforeMeal", false,
+                "tooMuchFood", false,
+                "notEnoughFood", false
+        ));
+        batch.add(Map.of(
+                "readingAt", "2026-05-03T12:00:00",
+                "glucoseLevel", 1200,
+                "beforeMeal", false
+        ));
+        Map<String, Object> missingDateRow = new LinkedHashMap<>();
+        missingDateRow.put("readingAt", null);
+        missingDateRow.put("glucoseLevel", 110);
+        batch.add(missingDateRow);
+
+        batch.add(Map.of(
+                "readingAt", "2026-05-04T19:00:00",
+                "glucoseLevel", 142,
+                "beforeMeal", false,
+                "tooMuchFood", true,
+                "notEnoughFood", false,
+                "notes", "Dinner"
+        ));
+
+        mockMvc.perform(post("/api/glucose-readings/import")
+                        .cookie(userA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("readings", batch))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.importedCount").value(2))
+                .andExpect(jsonPath("$.duplicateCount").value(2))
+                .andExpect(jsonPath("$.invalidCount").value(2))
+                .andExpect(jsonPath("$.errors", hasSize(2)))
+                .andExpect(jsonPath("$.errors[0].rowIndex").value(3))
+                .andExpect(jsonPath("$.errors[1].rowIndex").value(4));
+
+        // User A now has 3 readings total (1 seeded + 2 imported), sorted desc by readingAt
+        mockMvc.perform(get("/api/glucose-readings").cookie(userA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0].glucoseLevel").value(142))
+                .andExpect(jsonPath("$[0].tooMuchFood").value(true))
+                .andExpect(jsonPath("$[1].glucoseLevel").value(108))
+                .andExpect(jsonPath("$[1].beforeMeal").value(false))
+                .andExpect(jsonPath("$[1].notes").value("Morning check"))
+                .andExpect(jsonPath("$[2].glucoseLevel").value(95));
+
+        // User B does NOT see User A's imported readings
+        mockMvc.perform(get("/api/glucose-readings").cookie(userB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
     }
 }

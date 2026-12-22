@@ -1,4 +1,4 @@
-# Production overlay for Oracle Cloud (or any VPS) with automatic Let's Encrypt HTTPS via Caddy.
+# Production overlay for a DigitalOcean Droplet (or any VPS) with automatic Let's Encrypt HTTPS via Caddy.
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 

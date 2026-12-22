@@ -9,9 +9,11 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { CsvImportModal } from '../components/CsvImportModal';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { GlucoseChart } from '../components/GlucoseChart';
 import { GlucoseReadingModal } from '../components/GlucoseReadingModal';
@@ -32,7 +34,6 @@ export function GlucosePage() {
   const currentYear = new Date().getFullYear();
 
   const [selectedYear, setSelectedYear] = useState<YearFilter>(currentYear);
-  const [chartYear, setChartYear] = useState<number>(currentYear);
   const [availableYears, setAvailableYears] = useState<number[]>([currentYear]);
 
   const [readings, setReadings] = useState<GlucoseReading[]>([]);
@@ -47,6 +48,7 @@ export function GlucosePage() {
   const [page, setPage] = useState<number>(1);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingReading, setEditingReading] = useState<GlucoseReading | null>(null);
   const [deletingReading, setDeletingReading] = useState<GlucoseReading | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -95,23 +97,29 @@ export function GlucosePage() {
   }, [selectedYear, loadReadings]);
 
   useEffect(() => {
-    void loadAverages(chartYear);
-  }, [chartYear, loadAverages]);
+    if (selectedYear === 'all') {
+      setLoadingChart(false);
+      return;
+    }
+    void loadAverages(selectedYear);
+  }, [selectedYear, loadAverages]);
 
   const handleYearChange = (value: string) => {
     setPage(1);
     if (value === 'all') {
       setSelectedYear('all');
     } else {
-      const numYear = Number(value);
-      setSelectedYear(numYear);
-      setChartYear(numYear);
+      setSelectedYear(Number(value));
     }
   };
 
   const handleRefreshAll = useCallback(async () => {
-    await Promise.all([loadYears(), loadReadings(selectedYear), loadAverages(chartYear)]);
-  }, [loadYears, loadReadings, loadAverages, selectedYear, chartYear]);
+    if (selectedYear === 'all') {
+      await Promise.all([loadYears(), loadReadings('all')]);
+    } else {
+      await Promise.all([loadYears(), loadReadings(selectedYear), loadAverages(selectedYear)]);
+    }
+  }, [loadYears, loadReadings, loadAverages, selectedYear]);
 
   const handleSort = (field: SortField) => {
     setPage(1);
@@ -139,6 +147,26 @@ export function GlucosePage() {
   const safePage = Math.min(page, totalPages);
   const startIdx = (safePage - 1) * pageSize;
   const paginatedReadings = sortedReadings.slice(startIdx, startIdx + pageSize);
+
+  const yearRangeLabel = useMemo(() => {
+    if (selectedYear !== 'all' || readings.length === 0) return undefined;
+    let minYear = Infinity;
+    let maxYear = -Infinity;
+    for (const r of readings) {
+      const y = parseLocalDateTime(r.readingAt).getFullYear();
+      if (y < minYear) minYear = y;
+      if (y > maxYear) maxYear = y;
+    }
+    if (!Number.isFinite(minYear) || !Number.isFinite(maxYear)) return undefined;
+    return minYear === maxYear ? String(minYear) : `${minYear}–${maxYear}`;
+  }, [selectedYear, readings]);
+
+  const scopeLabel =
+    selectedYear === 'all'
+      ? yearRangeLabel
+        ? `All Years (${yearRangeLabel})`
+        : 'All Years'
+      : String(selectedYear);
 
   const summary = useMemo(() => {
     if (readings.length === 0) return null;
@@ -246,6 +274,15 @@ export function GlucosePage() {
 
           <button
             type="button"
+            onClick={() => setImportOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Import CSV
+          </button>
+
+          <button
+            type="button"
             onClick={handleExportCsv}
             disabled={sortedReadings.length === 0}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
@@ -274,7 +311,7 @@ export function GlucosePage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Readings ({selectedYear === 'all' ? 'All Years' : selectedYear})
+            Readings ({scopeLabel})
           </p>
           <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
             {summary?.count ?? 0}
@@ -311,28 +348,13 @@ export function GlucosePage() {
       </div>
 
       {/* Monthly Averages Chart */}
-      <div className="space-y-2">
-        {selectedYear === 'all' && availableYears.length > 1 && (
-          <div className="flex items-center justify-end gap-2 text-xs text-slate-600 dark:text-slate-400">
-            <label htmlFor="gl-chart-year" className="font-medium">
-              Chart year:
-            </label>
-            <select
-              id="gl-chart-year"
-              value={chartYear}
-              onChange={(e) => setChartYear(Number(e.target.value))}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            >
-              {availableYears.map((yr) => (
-                <option key={yr} value={yr}>
-                  {yr}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        <GlucoseChart data={averages} year={chartYear} loading={loadingChart} />
-      </div>
+      <GlucoseChart
+        data={averages}
+        year={selectedYear}
+        readings={readings}
+        yearRangeLabel={yearRangeLabel}
+        loading={selectedYear === 'all' ? loadingReadings : loadingChart}
+      />
 
       {/* Readings Table */}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
@@ -343,7 +365,9 @@ export function GlucosePage() {
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {selectedYear === 'all'
-                ? 'Showing readings across all years'
+                ? yearRangeLabel
+                  ? `Showing readings across all years (${yearRangeLabel})`
+                  : 'Showing readings across all years'
                 : `Showing readings from ${selectedYear}`}
             </p>
           </div>
@@ -603,6 +627,13 @@ export function GlucosePage() {
           setEditingReading(null);
         }}
         onSaved={() => void handleRefreshAll()}
+      />
+
+      <CsvImportModal
+        open={importOpen}
+        kind="glucose"
+        onClose={() => setImportOpen(false)}
+        onImported={() => void handleRefreshAll()}
       />
 
       <ConfirmDialog

@@ -4,6 +4,7 @@ import type {
   BloodPressureReading,
   BloodPressureRequest,
   BloodType,
+  BulkImportResponse,
   ChangePasswordRequest,
   GlucoseMonthlyAvg,
   GlucoseReading,
@@ -153,6 +154,11 @@ export const api = {
     request<void>(`/api/bp-readings/${id}`, {
       method: 'DELETE',
     }),
+  importBpReadings: (readings: BloodPressureRequest[]) =>
+    request<BulkImportResponse>('/api/bp-readings/import', {
+      method: 'POST',
+      body: JSON.stringify({ readings }),
+    }),
 
   // Glucose readings
   getGlucoseReadings: (year?: number) => {
@@ -177,5 +183,10 @@ export const api = {
   deleteGlucoseReading: (id: number) =>
     request<void>(`/api/glucose-readings/${id}`, {
       method: 'DELETE',
+    }),
+  importGlucoseReadings: (readings: GlucoseRequest[]) =>
+    request<BulkImportResponse>('/api/glucose-readings/import', {
+      method: 'POST',
+      body: JSON.stringify({ readings }),
     }),
 };

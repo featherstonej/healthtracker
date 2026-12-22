@@ -1,12 +1,12 @@
 # HealthTracker
 
-A full-stack personal health tracking application for logging and visualizing **Blood Pressure** (systolic, diastolic, heart rate) and **Blood Sugar / Glucose** readings over time.
+A full-stack personal health tracking application for logging and visualizing **Blood Pressure** (systolic, diastolic, heart rate) and **Blood Sugar / Glucose** readings over time, with light/dark theme support and CSV import & export.
 
 ## Tech Stack
 
 - **Backend:** Java 21, Spring Boot 3, Spring Security (BCrypt + `HttpOnly` JWT cookies), Spring Data JPA, Flyway migrations, PostgreSQL 16
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS, Recharts, React Router
-- **Infrastructure:** Docker Compose (Nginx SPA + `/api` reverse proxy, plus optional Caddy automatic Let's Encrypt HTTPS for production)
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS v4, Recharts, React Router
+- **Infrastructure:** Docker Compose (Nginx SPA + `/api` reverse proxy, plus Caddy automatic Let's Encrypt HTTPS for production)
 
 > **Legacy Archive:** The original Angular frontend and pre-upgrade codebase are preserved on git tag `archive/angular-v1` (`git checkout archive/angular-v1`).
 
@@ -21,8 +21,7 @@ healthtracker/
 ├── docker-compose.yml       # Local / base stack (PostgreSQL + Backend + Frontend)
 ├── docker-compose.prod.yml  # Production overlay (adds Caddy with automatic HTTPS)
 ├── Caddyfile                # Caddy reverse proxy & Let's Encrypt config
-├── .env.example             # Environment variable template
-└── CODEBASE_AUDIT.md        # Original codebase audit report
+└── .env.example             # Environment variable template
 ```
 
 ---
@@ -47,7 +46,7 @@ healthtracker/
    ```bash
    docker compose down
    ```
-   *(Your PostgreSQL data persists in the `pgdata` Docker volume unless you run `docker compose down -v`.)*
+   *(Your PostgreSQL data persists in the `pgdata` Docker volume unless you pass `-v`.)*
 
 ---
 
@@ -70,7 +69,7 @@ healthtracker/
    ```
 4. **Run tests & checks:**
    ```bash
-   # Backend tests (uses in-memory H2 in PostgreSQL compatibility mode — no external DB needed)
+   # Backend integration tests (in-memory H2 in PostgreSQL compatibility mode — no external DB needed)
    cd backend && ./mvnw clean test
 
    # Frontend lint & production build
@@ -79,57 +78,45 @@ healthtracker/
 
 ---
 
-## Deploying to Oracle Cloud (OCI Always Free) with DigitalOcean DNS
+## Deploying on a DigitalOcean Droplet
 
-### 1. Create an Oracle Cloud Ubuntu VM
-1. Sign in to [cloud.oracle.com](https://cloud.oracle.com/) and create a **Compute Instance**:
-   - **Image:** Ubuntu 24.04 Minimal (or Standard)
-   - **Shape:** `VM.Standard.A1.Flex` (*Always Free-eligible* ARM — e.g. 2 OCPUs, 12 GB RAM)
-   - **SSH Keys:** Download the private key (`.key`) or paste your public key
-2. Note the VM's **Public IPv4 Address**.
-3. Open HTTP/HTTPS in OCI's cloud firewall:
-   - Open your instance's **Subnet** → **Default Security List** → **Add Ingress Rules**:
-     - Source CIDR `0.0.0.0/0`, Protocol `TCP`, Destination Port `80`
-     - Source CIDR `0.0.0.0/0`, Protocol `TCP`, Destination Port `443`
-     - Source CIDR `0.0.0.0/0`, Protocol `UDP`, Destination Port `443` *(optional, for HTTP/3)*
+### 1. Create a Droplet & Point DNS
+1. Create an **Ubuntu 24.04** Droplet (1 GB RAM with 2 GB swap, or 2 GB RAM recommended for building images comfortably) using an **SSH key**.
+2. In **DigitalOcean → Networking → Domains → your domain**, add an **A Record**:
+   - **Hostname:** e.g. `health-tracker`
+   - **Will Direct To:** `<your-Droplet-IPv4>`
+   - **TTL:** `300`
 
-### 2. Point Your DigitalOcean Subdomain to the VM
-1. In **DigitalOcean → Networking → Domains → your domain**, add an **A Record**:
-   - **Hostname:** e.g. `health` (creates `health.yourdomain.com`)
-   - **Will Direct To:** `<your-OCI-public-IPv4>`
-   - **TTL:** `300` (5 minutes)
-2. Verify DNS propagation before launching Caddy:
-   ```bash
-   dig health.yourdomain.com +short
-   ```
+### 2. Configure DigitalOcean Cloud Firewall (Recommended)
+In **DigitalOcean → Networking → Firewalls → Create Firewall**, attach it to your Droplet with:
+- **Inbound Rules:**
+  - `SSH` — TCP `22` (restrict to your IP if static, or All IPv4/IPv6 with SSH keys only)
+  - `HTTP` — TCP `80` — All IPv4, All IPv6 *(required for Let's Encrypt & HTTP→HTTPS redirect)*
+  - `HTTPS` — TCP `443` — All IPv4, All IPv6
+  - `Custom` — UDP `443` — All IPv4, All IPv6 *(optional, enables HTTP/3 with Caddy)*
+- **Outbound Rules:** Allow all TCP, UDP, and ICMP.
 
-### 3. Prepare the Ubuntu VM
-SSH into the VM:
+*(DigitalOcean Cloud Firewall filters traffic at the network edge before it reaches Docker, avoiding Docker's default `iptables` bypass of `ufw`.)*
+
+### 3. Prepare the Droplet
+SSH into the Droplet, create a non-root `deploy` user, install Docker, and enable Docker at boot:
 ```bash
-chmod 600 your-oci-key.key
-ssh -i your-oci-key.key ubuntu@<your-OCI-public-IPv4>
+adduser deploy
+usermod -aG sudo deploy
+rsync --archive --chown=deploy:deploy ~/.ssh /home/deploy
+
+curl -fsSL https://get.docker.com | sh
+usermod -aG docker deploy
+sudo systemctl enable --now docker
+
+mkdir -p /opt/healthtracker && chown deploy:deploy /opt/healthtracker
 ```
 
-Install Docker & Docker Compose plugin:
+### 4. Clone, Configure `.env`, and Launch
 ```bash
-sudo apt-get update && sudo apt-get upgrade -y
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER
-# Log out and back in so docker group takes effect
-```
-
-Open ports 80 & 443 in Ubuntu's local `iptables` (OCI Ubuntu images block them by default):
-```bash
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
-sudo iptables -I INPUT 6 -m state --state NEW -p udp --dport 443 -j ACCEPT
-sudo netfilter-persistent save
-```
-
-### 4. Deploy with Docker Compose + Caddy Auto-HTTPS
-```bash
-git clone <your-repo-url> healthtracker
-cd healthtracker
+su - deploy
+git clone <your-repo-url> /opt/healthtracker
+cd /opt/healthtracker
 cp .env.example .env
 ```
 
@@ -140,25 +127,32 @@ POSTGRES_USER=healthtracker
 POSTGRES_PASSWORD=<strong-random-password>
 JWT_SECRET=<output-of-openssl-rand-base64-48>
 APP_COOKIE_SECURE=true
-DOMAIN=health.yourdomain.com
+DOMAIN=health-tracker.yourdomain.com
 ```
 
-Start the production stack:
+Start the production stack (every service uses `restart: unless-stopped` so it auto-restarts on crashes or Droplet reboots):
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-Check logs to verify Caddy obtained your Let's Encrypt certificate:
+Verify containers and Caddy's automatic Let's Encrypt certificate:
 ```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
 docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f caddy
 ```
 
-Visit `https://health.yourdomain.com`!
+### 5. Deploying Future Updates
+Pull new commits and rebuild without touching the persistent `pgdata` volume:
+```bash
+cd /opt/healthtracker
+git pull
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+> **Never run `docker compose down -v` in production** — the `-v` flag deletes the `pgdata` database volume.
 
-### 5. Recommended Automated PostgreSQL Backups
-Add a nightly backup cron job (`crontab -e`) on the VM:
+### 6. Automated Nightly PostgreSQL Backups
+Add a daily cron job (`crontab -e`) as your `deploy` user (keeping 14 days of compressed dumps):
 ```bash
 mkdir -p ~/backups
-# Run daily at 2:00 AM, keeping the last 14 days of compressed SQL dumps:
-0 2 * * * cd ~/healthtracker && docker compose exec -T db pg_dump -U healthtracker healthtracker | gzip > ~/backups/healthtracker-$(date +\%F).sql.gz && find ~/backups -name "*.sql.gz" -mtime +14 -delete
+0 2 * * * cd /opt/healthtracker && docker compose exec -T db pg_dump -U healthtracker healthtracker | gzip > ~/backups/healthtracker-$(date +\%F).sql.gz && find ~/backups -name "*.sql.gz" -mtime +14 -delete
 ```

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   CartesianGrid,
   Legend,
@@ -10,18 +11,26 @@ import {
   YAxis,
 } from 'recharts';
 import { useTheme } from '../context/useTheme';
-import { formatAvg, getMonthFullName, getMonthShortName } from '../lib/format';
-import type { GlucoseMonthlyAvg } from '../types/api';
+import {
+  formatAvg,
+  getMonthFullName,
+  getMonthShortName,
+  parseLocalDateTime,
+} from '../lib/format';
+import type { GlucoseMonthlyAvg, GlucoseReading } from '../types/api';
 
 interface GlucoseChartProps {
   data: GlucoseMonthlyAvg[];
-  year: number;
+  year: number | 'all';
+  readings?: GlucoseReading[];
+  yearRangeLabel?: string;
   loading?: boolean;
 }
 
 interface ChartPoint {
-  month: number;
+  key: string;
   label: string;
+  fullLabel: string;
   avgGlucose: number | null;
   count: number;
 }
@@ -30,6 +39,8 @@ interface CustomTooltipProps {
   active?: boolean;
   payload?: Array<{ payload: ChartPoint }>;
 }
+
+const MAX_CONTINUOUS_MONTHS = 60;
 
 function GlucoseTooltip({ active, payload }: CustomTooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
@@ -40,7 +51,7 @@ function GlucoseTooltip({ active, payload }: CustomTooltipProps) {
     <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-900">
       <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-slate-100 pb-1.5 dark:border-slate-800">
         <span className="font-semibold text-slate-900 dark:text-slate-100">
-          {getMonthFullName(point.month)}
+          {point.fullLabel}
         </span>
         <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
           {point.count} {point.count === 1 ? 'reading' : 'readings'}
@@ -63,7 +74,68 @@ function GlucoseTooltip({ active, payload }: CustomTooltipProps) {
   );
 }
 
-export function GlucoseChart({ data, year, loading = false }: GlucoseChartProps) {
+function buildAllYearsGlucoseTimeline(readings: GlucoseReading[]): ChartPoint[] {
+  if (readings.length === 0) return [];
+
+  const buckets = new Map<string, { year: number; month: number; sum: number; count: number }>();
+  let minSerial = Infinity;
+  let maxSerial = -Infinity;
+
+  for (const r of readings) {
+    const dt = parseLocalDateTime(r.readingAt);
+    const y = dt.getFullYear();
+    const m = dt.getMonth() + 1;
+    const serial = y * 12 + (m - 1);
+    if (serial < minSerial) minSerial = serial;
+    if (serial > maxSerial) maxSerial = serial;
+
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.sum += r.glucoseLevel;
+      existing.count += 1;
+    } else {
+      buckets.set(key, { year: y, month: m, sum: r.glucoseLevel, count: 1 });
+    }
+  }
+
+  const span = maxSerial - minSerial + 1;
+  if (span <= MAX_CONTINUOUS_MONTHS) {
+    const points: ChartPoint[] = [];
+    for (let serial = minSerial; serial <= maxSerial; serial += 1) {
+      const y = Math.floor(serial / 12);
+      const m = (serial % 12) + 1;
+      const key = `${y}-${String(m).padStart(2, '0')}`;
+      const bucket = buckets.get(key);
+      points.push({
+        key,
+        label: `${getMonthShortName(m)} '${String(y).slice(-2)}`,
+        fullLabel: `${getMonthFullName(m)} ${y}`,
+        avgGlucose: bucket ? Number((bucket.sum / bucket.count).toFixed(1)) : null,
+        count: bucket?.count ?? 0,
+      });
+    }
+    return points;
+  }
+
+  return Array.from(buckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, bucket]) => ({
+      key,
+      label: `${getMonthShortName(bucket.month)} '${String(bucket.year).slice(-2)}`,
+      fullLabel: `${getMonthFullName(bucket.month)} ${bucket.year}`,
+      avgGlucose: Number((bucket.sum / bucket.count).toFixed(1)),
+      count: bucket.count,
+    }));
+}
+
+export function GlucoseChart({
+  data,
+  year,
+  readings = [],
+  yearRangeLabel,
+  loading = false,
+}: GlucoseChartProps) {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
 
@@ -75,36 +147,54 @@ export function GlucoseChart({ data, year, loading = false }: GlucoseChartProps)
   const lowColor = isDark ? '#fb7185' : '#e11d48';
   const targetColor = isDark ? '#fbbf24' : '#d97706';
 
-  const byMonth = new Map<number, GlucoseMonthlyAvg>();
-  for (const item of data) {
-    byMonth.set(item.month, item);
-  }
+  const chartData = useMemo<ChartPoint[]>(() => {
+    if (year === 'all') {
+      return buildAllYearsGlucoseTimeline(readings);
+    }
 
-  const chartData: ChartPoint[] = Array.from({ length: 12 }, (_, idx) => {
-    const month = idx + 1;
-    const item = byMonth.get(month);
-    return {
-      month,
-      label: getMonthShortName(month),
-      avgGlucose: item?.avgGlucose !== null && item?.avgGlucose !== undefined ? Number(item.avgGlucose.toFixed(1)) : null,
-      count: item?.count ?? 0,
-    };
-  });
+    const byMonth = new Map<number, GlucoseMonthlyAvg>();
+    for (const item of data) {
+      byMonth.set(item.month, item);
+    }
+
+    return Array.from({ length: 12 }, (_, idx) => {
+      const month = idx + 1;
+      const item = byMonth.get(month);
+      return {
+        key: `${year}-${month}`,
+        label: getMonthShortName(month),
+        fullLabel: `${getMonthFullName(month)} ${year}`,
+        avgGlucose:
+          item?.avgGlucose !== null && item?.avgGlucose !== undefined
+            ? Number(item.avgGlucose.toFixed(1))
+            : null,
+        count: item?.count ?? 0,
+      };
+    });
+  }, [year, data, readings]);
 
   const hasAnyData = chartData.some((p) => p.count > 0);
+  const headingScope =
+    year === 'all'
+      ? yearRangeLabel
+        ? `All Years (${yearRangeLabel})`
+        : 'All Years'
+      : String(year);
 
   return (
     <section
-      aria-label={`Monthly Blood Glucose Averages for ${year}`}
+      aria-label={`Monthly Blood Glucose Averages for ${headingScope}`}
       className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Monthly Averages — {year}
+            Monthly Averages — {headingScope}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Average blood glucose (mg/dL) with 70–140 mg/dL reference band across Jan–Dec
+            {year === 'all'
+              ? 'Average blood glucose (mg/dL) with 70–140 mg/dL reference band across all recorded months'
+              : 'Average blood glucose (mg/dL) with 70–140 mg/dL reference band across Jan–Dec'}
           </p>
         </div>
       </div>
@@ -116,7 +206,7 @@ export function GlucoseChart({ data, year, loading = false }: GlucoseChartProps)
       ) : !hasAnyData ? (
         <div className="flex h-72 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center dark:border-slate-700 dark:bg-slate-800/40">
           <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-            No readings recorded in {year}
+            {year === 'all' ? 'No readings recorded yet' : `No readings recorded in ${year}`}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Log a blood sugar reading to see monthly averages here.
@@ -132,12 +222,17 @@ export function GlucoseChart({ data, year, loading = false }: GlucoseChartProps)
                 tick={{ fontSize: 12, fill: axisTickFill }}
                 axisLine={{ stroke: axisLineStroke }}
                 tickLine={false}
+                interval={year === 'all' ? 'preserveStartEnd' : 0}
+                minTickGap={year === 'all' ? 24 : 5}
               />
               <YAxis
                 tick={{ fontSize: 12, fill: axisTickFill }}
                 axisLine={false}
                 tickLine={false}
-                domain={[(dataMin: number) => Math.min(60, Math.floor(dataMin - 10)), (dataMax: number) => Math.max(150, Math.ceil(dataMax + 15))]}
+                domain={[
+                  (dataMin: number) => Math.min(60, Math.floor(dataMin - 10)),
+                  (dataMax: number) => Math.max(150, Math.ceil(dataMax + 15)),
+                ]}
                 width={42}
               />
               <Tooltip content={<GlucoseTooltip />} />

@@ -96,3 +96,15 @@ export interface GlucoseRequest {
   notEnoughFood: boolean;
   notes?: string | null;
 }
+
+export interface BulkImportError {
+  rowIndex: number;
+  message: string;
+}
+
+export interface BulkImportResponse {
+  importedCount: number;
+  duplicateCount: number;
+  invalidCount: number;
+  errors: BulkImportError[];
+}
