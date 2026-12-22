@@ -841,6 +841,13 @@ class HealthTrackerIntegrationTests {
         assertEquals(3, recordingEmailService.getSentEmails().size());
     }
 
+    @Test
+    void actuatorHealthRemainsUpWithoutSmtp() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
     private void verifyNoEmailsSent() {
         assertEquals(0, recordingEmailService.getSentEmails().size());
     }
