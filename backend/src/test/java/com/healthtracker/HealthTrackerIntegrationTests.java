@@ -3,6 +3,9 @@ package com.healthtracker;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,16 +16,31 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.healthtracker.config.AppProperties;
+import com.healthtracker.entity.PasswordResetToken;
+import com.healthtracker.repository.PasswordResetTokenRepository;
+import com.healthtracker.service.PasswordResetEmailService;
+import com.healthtracker.service.PasswordResetService;
 import jakarta.servlet.http.Cookie;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -31,14 +49,73 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(HealthTrackerIntegrationTests.RecordingEmailConfig.class)
 @Transactional
 class HealthTrackerIntegrationTests {
+
+    @TestConfiguration
+    static class RecordingEmailConfig {
+        @Bean
+        @Primary
+        RecordingPasswordResetEmailService recordingPasswordResetEmailService(
+                ObjectProvider<JavaMailSender> mailSenderProvider,
+                @Value("${spring.mail.host:}") String mailHost,
+                AppProperties appProperties
+        ) {
+            return new RecordingPasswordResetEmailService(mailSenderProvider, mailHost, appProperties);
+        }
+    }
+
+    static class RecordingPasswordResetEmailService extends PasswordResetEmailService {
+        record SentEmail(String toEmail, String firstName, String resetUrl, int expirationMinutes) {
+        }
+
+        private final List<SentEmail> sentEmails = new ArrayList<>();
+
+        RecordingPasswordResetEmailService(
+                ObjectProvider<JavaMailSender> mailSenderProvider,
+                String mailHost,
+                AppProperties appProperties
+        ) {
+            super(mailSenderProvider, mailHost, appProperties);
+        }
+
+        @Override
+        public void sendPasswordResetEmail(
+                String toEmail,
+                String firstName,
+                String resetUrl,
+                int expirationMinutes
+        ) {
+            sentEmails.add(new SentEmail(toEmail, firstName, resetUrl, expirationMinutes));
+            super.sendPasswordResetEmail(toEmail, firstName, resetUrl, expirationMinutes);
+        }
+
+        List<SentEmail> getSentEmails() {
+            return sentEmails;
+        }
+
+        void clear() {
+            sentEmails.clear();
+        }
+    }
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
+    private RecordingPasswordResetEmailService recordingEmailService;
+
+    @BeforeEach
+    void clearRecordedEmails() {
+        recordingEmailService.clear();
+    }
 
     private Cookie registerUser(String email, String password) throws Exception {
         Map<String, Object> body = Map.of(
@@ -577,5 +654,194 @@ class HealthTrackerIntegrationTests {
         mockMvc.perform(get("/api/glucose-readings").cookie(userB))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void passwordResetFullFlowAntiEnumerationInvalidationAndSingleUse() throws Exception {
+        String email = "reset-user@example.com";
+        registerUser(email, "OldPassword123!");
+
+        // Anti-enumeration: non-existent email returns identical 200 OK and sends no email
+        MvcResult unknownResult = mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", "nobody@example.com"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message")
+                        .value("If an account with that email exists, a password reset link has been sent."))
+                .andReturn();
+
+        verifyNoEmailsSent();
+
+        // Registered email returns identical 200 OK message and sends email
+        MvcResult knownResult = mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", "RESET-USER@EXAMPLE.COM"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message")
+                        .value("If an account with that email exists, a password reset link has been sent."))
+                .andReturn();
+
+        assertEquals(
+                unknownResult.getResponse().getContentAsString(),
+                knownResult.getResponse().getContentAsString()
+        );
+
+        assertEquals(1, recordingEmailService.getSentEmails().size());
+        RecordingPasswordResetEmailService.SentEmail firstSent = recordingEmailService.getSentEmails().get(0);
+        assertEquals(email, firstSent.toEmail());
+        assertEquals("Jane", firstSent.firstName());
+        assertEquals(30, firstSent.expirationMinutes());
+
+        String firstResetUrl = firstSent.resetUrl();
+        assertTrue(firstResetUrl.startsWith("http://localhost:5173/reset-password?token="));
+        String firstToken = firstResetUrl.substring(firstResetUrl.indexOf("token=") + "token=".length());
+
+        // Validate endpoint returns true for issued token and false for bogus / missing token
+        mockMvc.perform(get("/api/auth/reset-password/validate").param("token", firstToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true));
+
+        mockMvc.perform(get("/api/auth/reset-password/validate").param("token", "not-a-valid-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(false));
+
+        mockMvc.perform(get("/api/auth/reset-password/validate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(false));
+
+        // Second reset request invalidates the first token and issues a new valid token
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email))))
+                .andExpect(status().isOk());
+
+        assertEquals(2, recordingEmailService.getSentEmails().size());
+        String secondResetUrl = recordingEmailService.getSentEmails().get(1).resetUrl();
+        String secondToken = secondResetUrl.substring(secondResetUrl.indexOf("token=") + "token=".length());
+        assertNotEquals(firstToken, secondToken);
+
+        mockMvc.perform(get("/api/auth/reset-password/validate").param("token", firstToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(false));
+
+        mockMvc.perform(get("/api/auth/reset-password/validate").param("token", secondToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true));
+
+        // Invalid new password (< 8 chars) returns 400 Bad Request
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "token", secondToken,
+                                "newPassword", "short"
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.newPassword").exists());
+
+        // Reset password with valid token succeeds and clears auth cookie
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "token", secondToken,
+                                "newPassword", "BrandNewPass456!"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(cookie().maxAge("ht_token", 0))
+                .andExpect(jsonPath("$.message")
+                        .value("Your password has been reset. You can now sign in with your new password."));
+
+        // Old password no longer works (401)
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email,
+                                "password", "OldPassword123!"
+                        ))))
+                .andExpect(status().isUnauthorized());
+
+        // New password works (200)
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email,
+                                "password", "BrandNewPass456!"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(cookie().exists("ht_token"));
+
+        // Single-use: token is now invalid and cannot be reused
+        mockMvc.perform(get("/api/auth/reset-password/validate").param("token", secondToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(false));
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "token", secondToken,
+                                "newPassword", "AnotherPass789!"
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("This password reset link is invalid or has expired. Please request a new one."));
+    }
+
+    @Test
+    void passwordResetExpiredTokenAndRateLimit() throws Exception {
+        String email = "reset-limits@example.com";
+        registerUser(email, "InitialPass123!");
+
+        // Request #1: expire it in the DB and verify validate + reset both fail
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email))))
+                .andExpect(status().isOk());
+
+        assertEquals(1, recordingEmailService.getSentEmails().size());
+        String url1 = recordingEmailService.getSentEmails().get(0).resetUrl();
+        String token1 = url1.substring(url1.indexOf("token=") + "token=".length());
+
+        PasswordResetToken storedToken = passwordResetTokenRepository
+                .findByTokenHash(PasswordResetService.hashToken(token1))
+                .orElseThrow();
+        storedToken.setExpiresAt(Instant.now().minus(5, ChronoUnit.MINUTES));
+        passwordResetTokenRepository.saveAndFlush(storedToken);
+
+        mockMvc.perform(get("/api/auth/reset-password/validate").param("token", token1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(false));
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "token", token1,
+                                "newPassword", "NewValidPass123!"
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("This password reset link is invalid or has expired. Please request a new one."));
+
+        // Requests #2 and #3 succeed and send emails (total 3 in window)
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("email", email))))
+                    .andExpect(status().isOk());
+        }
+
+        assertEquals(3, recordingEmailService.getSentEmails().size());
+
+        // Request #4 exceeds maxRequestsPerWindow (3): still returns 200 OK (anti-enumeration), no additional email
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message")
+                        .value("If an account with that email exists, a password reset link has been sent."));
+
+        assertEquals(3, recordingEmailService.getSentEmails().size());
+    }
+
+    private void verifyNoEmailsSent() {
+        assertEquals(0, recordingEmailService.getSentEmails().size());
     }
 }

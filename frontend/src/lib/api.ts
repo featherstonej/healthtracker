@@ -6,11 +6,15 @@ import type {
   BloodType,
   BulkImportResponse,
   ChangePasswordRequest,
+  ForgotPasswordRequest,
   GlucoseMonthlyAvg,
   GlucoseReading,
   GlucoseRequest,
   LoginRequest,
+  MessageResponse,
   RegisterRequest,
+  ResetPasswordRequest,
+  TokenValidationResponse,
   UpdateProfileRequest,
   User,
 } from '../types/api';
@@ -116,6 +120,21 @@ export const api = {
       method: 'POST',
     }),
   me: () => request<User>('/api/auth/me', { method: 'GET' }),
+  forgotPassword: (body: ForgotPasswordRequest) =>
+    request<MessageResponse>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  validateResetToken: (token: string) =>
+    request<TokenValidationResponse>(
+      `/api/auth/reset-password/validate?token=${encodeURIComponent(token)}`,
+      { method: 'GET' },
+    ),
+  resetPassword: (body: ResetPasswordRequest) =>
+    request<MessageResponse>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   // User profile
   getProfile: () => request<User>('/api/users/me', { method: 'GET' }),
